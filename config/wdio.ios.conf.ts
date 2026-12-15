@@ -12,6 +12,7 @@ export const config: WebdriverIO.Config = {
         [
           'appium',
           {
+            command: 'appium',
             args: {
               relaxedSecurity: true,
               logLevel: 'warn',

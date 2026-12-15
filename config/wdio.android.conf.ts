@@ -29,9 +29,11 @@ export const config: WebdriverIO.Config = {
         process.env.ANDROID_APP_PATH || './apps/android.wdio.native.app.v2.2.0.apk'
       ),
       'appium:appPackage': 'com.wdiodemoapp',
-      'appium:appWaitActivity': 'com.wdiodemoapp.MainActivity',
+      'appium:appWaitActivity': '*',
+      'appium:orientation': 'PORTRAIT',
       'appium:newCommandTimeout': 240,
       'appium:autoGrantPermissions': true,
+      'appium:ignoreHiddenApiPolicyError': true,
       'appium:noReset': false,
     },
   ],

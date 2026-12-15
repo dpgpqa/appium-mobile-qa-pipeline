@@ -33,4 +33,18 @@ export const sharedConfig: Omit<Options.Testrunner, 'capabilities'> = {
       },
     ],
   ],
+  afterTest: async (_test, _context, { passed }) => {
+    if (!passed && typeof driver !== 'undefined') {
+      try {
+        const source = await driver.getPageSource();
+        const labels = [...source.matchAll(/(?:content-desc|text|name|label)="([^"]+)"/g)]
+          .map((m) => m[1])
+          .filter(Boolean)
+          .slice(0, 30);
+        console.warn('[Mobile Diagnostics] Visible labels:', labels.join(' | '));
+      } catch {
+        // Ignore diagnostics failure
+      }
+    }
+  },
 };

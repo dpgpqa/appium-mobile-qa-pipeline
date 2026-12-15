@@ -28,7 +28,7 @@ jobs:
       - name: Run Unit & API Contract Tests
         run: |
           mkdir -p reports
-          npx vitest run --reporter=verbose --reporter=json --outputFile=reports/vitest-results.json
+          npx vitest run tests/unit/ tests/api/ --reporter=verbose --reporter=json --outputFile=reports/vitest-results.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

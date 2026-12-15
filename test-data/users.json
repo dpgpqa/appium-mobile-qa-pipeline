@@ -1,0 +1,16 @@
+{
+  "valid": {
+    "email": "qa.mobile@example.com",
+    "password": "Password123!"
+  },
+  "invalidEmail": {
+    "email": "not-an-email",
+    "password": "Password123!",
+    "expectedError": "Please enter a valid email address"
+  },
+  "shortPassword": {
+    "email": "qa.mobile@example.com",
+    "password": "123",
+    "expectedError": "Please enter at least 8 characters"
+  }
+}

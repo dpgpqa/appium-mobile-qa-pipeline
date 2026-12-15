@@ -1,0 +1,6 @@
+{
+  "sampleText": "Appium QA Pipeline",
+  "switchOnLabel": "Click to turn the switch OFF",
+  "switchOffLabel": "Click to turn the switch ON",
+  "activeAlertText": "This button is active"
+}

@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-unit-api:
+    name: Lint, Typecheck, Unit & API Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Run Unit & API Contract Tests
+        run: |
+          mkdir -p reports
+          npx vitest run --reporter=verbose --reporter=json --outputFile=reports/vitest-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vitest-results
+          path: reports/vitest-results.json
+          retention-days: 7
+
+  android-e2e:
+    name: Android E2E (Appium 2 + UiAutomator2)
+    needs: lint-unit-api
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - run: npm ci
+      - name: Install Appium 2 & UiAutomator2 driver
+        run: |
+          npm install -g appium@2
+          appium driver install uiautomator2
+      - name: Download Android Demo App (v2.2.0)
+        run: |
+          mkdir -p apps reports/wdio
+          curl -sSL -o apps/android.wdio.native.app.v2.2.0.apk \
+            https://github.com/webdriverio/native-demo-app/releases/download/v2.2.0/android.wdio.native.app.v2.2.0.apk
+      - name: Run Appium Android Tests on Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: npm run test:android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-results
+          path: reports/wdio/
+          retention-days: 7
+
+  ios-e2e:
+    name: iOS E2E (Appium 2 + XCUITest)
+    needs: lint-unit-api
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Install Appium 2 & XCUITest driver
+        run: |
+          npm install -g appium@2
+          appium driver install xcuitest
+      - name: Download iOS Simulator Demo App (v2.2.0)
+        run: |
+          mkdir -p apps reports/wdio
+          curl -sSL -o apps/ios-app.zip \
+            https://github.com/webdriverio/native-demo-app/releases/download/v2.2.0/ios.simulator.wdio.native.app.v2.2.0.zip
+          unzip -q apps/ios-app.zip -d apps/
+          APP_PATH=$(find apps -maxdepth 2 -name "*.app" | head -n 1)
+          echo "IOS_APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          echo "Detected iOS app: $APP_PATH"
+      - name: Boot iOS Simulator & Run Appium iOS Tests
+        run: |
+          DEVICE_LINE=$(xcrun simctl list devices available | grep -E "iPhone (16|15|14) \(" | head -n 1)
+          DEVICE_NAME=$(echo "$DEVICE_LINE" | sed -E 's/^[[:space:]]*([^(]+)[[:space:]]*\(.*/\1/' | xargs)
+          DEVICE_UDID=$(echo "$DEVICE_LINE" | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          echo "Booting iOS Simulator: $DEVICE_NAME ($DEVICE_UDID)"
+          xcrun simctl boot "$DEVICE_UDID" || true
+          xcrun simctl bootstatus "$DEVICE_UDID" -b
+          IOS_DEVICE_NAME="$DEVICE_NAME" npm run test:ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-results
+          path: reports/wdio/
+          retention-days: 7
+
+  deploy-dashboard:
+    name: Deploy Mobile QA Hub to GitHub Pages
+    needs: [lint-unit-api, android-e2e, ios-e2e]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: vitest-results
+          path: artifacts/vitest-results
+        continue-on-error: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-results
+          path: artifacts/android-results
+        continue-on-error: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-results
+          path: artifacts/ios-results
+        continue-on-error: true
+      - name: Build Appium Mobile QA Dashboard
+        run: node scripts/build-dashboard.mjs
+        env:
+          ARTIFACTS_DIR: artifacts
+          OUTPUT_DIR: merged-reports
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_ACTOR: ${{ github.actor }}
+      - run: touch merged-reports/.nojekyll
+      - uses: actions/configure-pages@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: merged-reports
+      - id: deployment
+        uses: actions/deploy-pages@v4

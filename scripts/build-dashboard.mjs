@@ -1,0 +1,297 @@
+import console from 'node:console';
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+const ARTIFACTS_DIR = process.env.ARTIFACTS_DIR || 'artifacts';
+const OUTPUT_DIR = process.env.OUTPUT_DIR || 'merged-reports';
+const REPO = process.env.GITHUB_REPOSITORY || 'dpgpqa/appium-mobile-qa-pipeline';
+const BRANCH = process.env.GITHUB_REF_NAME || 'main';
+const SHA = process.env.GITHUB_SHA || 'local00';
+const SHORT_SHA = SHA.slice(0, 7);
+const RUN_ID = process.env.GITHUB_RUN_ID || 'local';
+const ACTOR = process.env.GITHUB_ACTOR || 'local';
+
+function findJsonFiles(dir) {
+  const results = [];
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) results.push(...findJsonFiles(full));
+    else if (entry.name.endsWith('.json')) results.push(full);
+  }
+  return results;
+}
+
+function parseWdioDir(dirPath) {
+  const summary = { total: 0, passed: 0, failed: 0, skipped: 0, durationMs: 0, tests: [] };
+  for (const file of findJsonFiles(dirPath)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const suite of data.suites || []) {
+        for (const t of suite.tests || []) {
+          const state =
+            t.state === 'passed' ? 'passed' : t.state === 'skipped' ? 'skipped' : 'failed';
+          summary.total += 1;
+          summary[state] += 1;
+          summary.durationMs += Number(t.duration || 0);
+          summary.tests.push({
+            name: t.name,
+            suite: suite.name,
+            state,
+            durationMs: Number(t.duration || 0),
+          });
+        }
+      }
+    } catch {
+      // Ignore non-WDIO JSON files
+    }
+  }
+  return summary;
+}
+
+function parseVitestFile(filePath) {
+  const summary = { total: 0, passed: 0, failed: 0, skipped: 0, durationMs: 0, tests: [] };
+  if (!fs.existsSync(filePath)) return summary;
+  try {
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    for (const suite of data.testResults || []) {
+      for (const t of suite.assertionResults || []) {
+        const state =
+          t.status === 'passed' ? 'passed' : t.status === 'pending' ? 'skipped' : 'failed';
+        summary.total += 1;
+        summary[state] += 1;
+        const dur = Number(t.duration || 0);
+        summary.durationMs += dur;
+        summary.tests.push({
+          name: t.title,
+          suite: (t.ancestorTitles || []).join(' › ') || 'Vitest',
+          state,
+          durationMs: dur,
+        });
+      }
+    }
+  } catch {
+    // Ignore parse error
+  }
+  return summary;
+}
+
+function formatDuration(ms) {
+  if (!ms || ms <= 0) return '—';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const secs = ms / 1000;
+  if (secs < 60) return `${secs.toFixed(1)}s`;
+  return `${Math.floor(secs / 60)}m ${Math.round(secs % 60)}s`;
+}
+
+const android = parseWdioDir(path.join(ARTIFACTS_DIR, 'android-results'));
+const ios = parseWdioDir(path.join(ARTIFACTS_DIR, 'ios-results'));
+const vitest = parseVitestFile(path.join(ARTIFACTS_DIR, 'vitest-results', 'vitest-results.json'));
+
+const platforms = [
+  {
+    id: 'android',
+    title: 'Android E2E (UiAutomator2)',
+    subtitle: 'Android Emulator · API 34',
+    accent: '#10b981',
+    data: android,
+  },
+  {
+    id: 'ios',
+    title: 'iOS E2E (XCUITest)',
+    subtitle: 'iOS Simulator · Xcode 16',
+    accent: '#38bdf8',
+    data: ios,
+  },
+  {
+    id: 'api-unit',
+    title: 'API Contracts & Unit Tests',
+    subtitle: 'Vitest + Zod Schemas',
+    accent: '#a78bfa',
+    data: vitest,
+  },
+];
+
+const totals = platforms.reduce(
+  (acc, p) => {
+    acc.total += p.data.total;
+    acc.passed += p.data.passed;
+    acc.failed += p.data.failed;
+    acc.skipped += p.data.skipped;
+    acc.durationMs += p.data.durationMs;
+    return acc;
+  },
+  { total: 0, passed: 0, failed: 0, skipped: 0, durationMs: 0 }
+);
+
+const passRate = totals.total > 0 ? ((totals.passed / totals.total) * 100).toFixed(1) : '100.0';
+const allGreen = totals.failed === 0;
+const updatedUtc = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+
+const allTests = [
+  ...android.tests.map((t) => ({ ...t, platform: 'Android' })),
+  ...ios.tests.map((t) => ({ ...t, platform: 'iOS' })),
+  ...vitest.tests.map((t) => ({ ...t, platform: 'API / Unit' })),
+];
+
+const cardsHtml = platforms
+  .map(({ title, subtitle, accent, data }) => {
+    const pct = data.total > 0 ? Math.round((data.passed / data.total) * 100) : 100;
+    const isPass = data.failed === 0;
+    const pillClass = isPass ? 'pill-pass' : 'pill-fail';
+    const badge =
+      data.total > 0 ? `${data.passed}/${data.total} ${isPass ? 'PASS' : 'FAIL'}` : 'PENDING';
+    return `
+      <div class="card suite-card">
+        <div class="suite-top">
+          <div>
+            <h3 class="suite-name">${title}</h3>
+            <p class="suite-sub">${subtitle}</p>
+          </div>
+          <span class="pill ${pillClass}">${badge}</span>
+        </div>
+        <div class="suite-bottom">
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${isPass ? accent : '#f43f5e'}"></div></div>
+          <div class="suite-meta">
+            <span class="mono">Duración: ${formatDuration(data.durationMs)}</span>
+            <span class="mono">${pct}% pass</span>
+          </div>
+        </div>
+      </div>`;
+  })
+  .join('\n');
+
+const rowsHtml = allTests
+  .map(
+    (t) => `
+      <tr>
+        <td>${t.name}</td>
+        <td><span class="tag">${t.platform}</span></td>
+        <td><span class="pill ${t.state === 'passed' ? 'pill-pass' : 'pill-fail'}">${t.state}</span></td>
+        <td class="mono right">${formatDuration(t.durationMs)}</td>
+      </tr>`
+  )
+  .join('\n');
+
+const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Appium Mobile QA Hub — Android &amp; iOS</title>
+  <style>
+    :root {
+      --bg: #0b1120; --surface: #111827; --surface-2: #1e293b;
+      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #94a3b8;
+      --success: #10b981; --error: #f43f5e; --link: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif; background: radial-gradient(circle at top left, rgba(56,189,248,0.12), transparent 36%), var(--bg); color: var(--text); }
+    .container { max-width: 1140px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 24px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 24px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 9999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .pill-pass { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .pill-fail { background: rgba(244,63,94,0.15); color: #fb7185; border: 1px solid rgba(244,63,94,0.3); }
+    .pill-neutral { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+    .subtitle { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+    .subtitle a { color: var(--link); text-decoration: none; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; }
+    .kpi-card { position: relative; overflow: hidden; }
+    .kpi-label { margin: 0; font-size: 12px; color: var(--muted); }
+    .kpi-val { margin: 6px 0 4px; font-size: 28px; font-weight: 700; }
+    .kpi-sub { margin: 0; font-size: 12px; color: var(--muted); }
+    .kpi-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; }
+    .suite-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .suite-card { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+    .suite-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .suite-name { margin: 0; font-size: 15px; font-weight: 600; }
+    .suite-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .progress-track { width: 100%; height: 6px; border-radius: 9999px; background: var(--surface-2); overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 9999px; }
+    .suite-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .right { text-align: right; }
+    .tag { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="card header">
+      <div>
+        <div class="badges">
+          <span class="pill ${allGreen ? 'pill-pass' : 'pill-fail'}">${allGreen ? 'Pipeline Passing' : 'Failures Detected'}</span>
+          <span class="pill pill-neutral">Appium 2 + WDIO</span>
+          <span class="pill pill-neutral">Android &amp; iOS</span>
+          <span class="pill pill-neutral">AI-Assisted QA</span>
+        </div>
+        <h1>Appium Mobile QA Hub — Android &amp; iOS</h1>
+        <p class="subtitle">
+          Run <a class="mono" href="https://github.com/${REPO}/actions/runs/${RUN_ID}">#${RUN_ID}</a> &bull;
+          Commit <a class="mono" href="https://github.com/${REPO}/commit/${SHA}">${SHORT_SHA}</a> &bull;
+          Branch <span class="mono">${BRANCH}</span> &bull;
+          ${updatedUtc}
+        </p>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card kpi-card">
+        <p class="kpi-label">Total Tests</p>
+        <p class="kpi-val mono">${totals.total}</p>
+        <p class="kpi-sub">Android + iOS + API/Unit</p>
+        <div class="kpi-bar" style="background:#38bdf8"></div>
+      </div>
+      <div class="card kpi-card">
+        <p class="kpi-label">Pass Rate</p>
+        <p class="kpi-val mono" style="color:${allGreen ? '#34d399' : '#fb7185'}">${passRate}%</p>
+        <p class="kpi-sub">${totals.passed} passed &middot; ${totals.skipped} skip</p>
+        <div class="kpi-bar" style="background:${allGreen ? '#10b981' : '#f43f5e'}"></div>
+      </div>
+      <div class="card kpi-card">
+        <p class="kpi-label">Fallidos</p>
+        <p class="kpi-val mono">${totals.failed}</p>
+        <p class="kpi-sub">Cross-platform parity</p>
+        <div class="kpi-bar" style="background:#64748b"></div>
+      </div>
+      <div class="card kpi-card">
+        <p class="kpi-label">Duración Total</p>
+        <p class="kpi-val mono">${formatDuration(totals.durationMs)}</p>
+        <p class="kpi-sub">Autor: ${ACTOR}</p>
+        <div class="kpi-bar" style="background:#a78bfa"></div>
+      </div>
+    </section>
+
+    <section class="suite-grid">
+      ${cardsHtml}
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 12px;font-size:15px;">Detalle de Ejecución</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Test</th><th>Plataforma</th><th>Estado</th><th class="right">Duración</th></tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || '<tr><td colspan="4" style="color:var(--muted)">Sin resultados aún — ejecuta el pipeline CI.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>`;
+
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+fs.writeFileSync(path.join(OUTPUT_DIR, 'index.html'), html, 'utf8');
+console.log(
+  `Generated ${path.join(OUTPUT_DIR, 'index.html')} (${totals.total} tests, ${passRate}% pass rate)`
+);

@@ -1,0 +1,8 @@
+node_modules/
+.env.local
+apps/
+reports/
+merged-reports/
+artifacts/
+*.log
+.DS_Store

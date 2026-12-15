@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "mobile-qa": {
+      "command": "npx",
+      "args": ["-y", "@mobilenext/mobile-mcp@latest"],
+      "description": "Mobile MCP server for inspecting Android/iOS view hierarchies, accessibility trees, and screenshots during AI-assisted test authoring."
+    }
+  }
+}

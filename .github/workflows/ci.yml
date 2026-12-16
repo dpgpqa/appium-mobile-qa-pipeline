@@ -80,7 +80,9 @@ jobs:
         if: always()
         with:
           name: android-results
-          path: reports/wdio/
+          path: |
+            reports/wdio/
+            reports/videos/
           retention-days: 7
 
   ios-e2e:
@@ -99,6 +101,7 @@ jobs:
         run: |
           npm install -g appium@latest
           appium driver install xcuitest
+          which ffmpeg || brew install ffmpeg
       - name: Download iOS Simulator Demo App (v2.2.0)
         run: |
           mkdir -p apps reports/wdio
@@ -131,7 +134,9 @@ jobs:
         if: always()
         with:
           name: ios-results
-          path: reports/wdio/
+          path: |
+            reports/wdio/
+            reports/videos/
           retention-days: 7
 
   deploy-dashboard:

@@ -1,7 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Options } from '@wdio/types';
 import * as dotenv from 'dotenv';
 
 dotenv.config({ path: '.env.local' });
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
 
 export const sharedConfig: Omit<Options.Testrunner, 'capabilities'> = {
   runner: 'local',
@@ -46,7 +56,43 @@ export const sharedConfig: Omit<Options.Testrunner, 'capabilities'> = {
       }
     }
   },
-  afterTest: async (_test, _context, { passed }) => {
+  beforeTest: async () => {
+    if (typeof driver !== 'undefined') {
+      try {
+        if (driver.isIOS) {
+          await driver.startRecordingScreen({
+            videoType: 'libx264',
+            videoFps: 10,
+            timeLimit: '180',
+            forceRestart: true,
+          });
+        } else {
+          await driver.startRecordingScreen({
+            bitRate: 2_000_000,
+            timeLimit: '180',
+            forceRestart: true,
+          });
+        }
+      } catch {
+        // Recording is optional when ffmpeg/screenrecord is unavailable
+      }
+    }
+  },
+  afterTest: async (test, _context, { passed }) => {
+    if (typeof driver !== 'undefined') {
+      try {
+        const videoBase64 = await driver.stopRecordingScreen();
+        if (videoBase64) {
+          const platform = driver.isIOS ? 'ios' : 'android';
+          const outDir = path.resolve(process.cwd(), 'reports', 'videos', platform);
+          fs.mkdirSync(outDir, { recursive: true });
+          const fileName = `${slugify(test.title || 'test')}.mp4`;
+          fs.writeFileSync(path.join(outDir, fileName), Buffer.from(videoBase64, 'base64'));
+        }
+      } catch {
+        // Ignore if recording was not active
+      }
+    }
     if (!passed && typeof driver !== 'undefined') {
       try {
         const source = await driver.getPageSource();

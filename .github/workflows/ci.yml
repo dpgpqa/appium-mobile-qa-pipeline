@@ -116,7 +116,15 @@ jobs:
           echo "Booting iOS Simulator: $DEVICE_NAME ($DEVICE_UDID)"
           xcrun simctl boot "$DEVICE_UDID" || true
           xcrun simctl bootstatus "$DEVICE_UDID" -b
-          IOS_DEVICE_NAME="$DEVICE_NAME" IOS_UDID="$DEVICE_UDID" npm run test:ios
+          appium --relaxed-security --log-level warn > /tmp/appium-ios.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4723/status > /dev/null; then
+              echo "Appium server is ready"
+              break
+            fi
+            sleep 2
+          done
+          APPIUM_EXTERNAL=1 IOS_DEVICE_NAME="$DEVICE_NAME" IOS_UDID="$DEVICE_UDID" npm run test:ios
       - uses: actions/upload-artifact@v4
         if: always()
         with:

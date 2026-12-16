@@ -27,6 +27,10 @@ export class LoginScreen extends BaseScreen {
       if (await formTitle.isDisplayed()) {
         await formTitle.click();
       }
+      const loginBtn = await $(byAccessibilityId('button-LOGIN'));
+      await loginBtn.waitForExist({ timeout: 15_000 });
+      await loginBtn.click();
+      return;
     }
     await this.tapById('button-LOGIN');
   }

@@ -129,7 +129,11 @@ jobs:
             fi
           done
           xcrun simctl shutdown "$DEVICE_UDID" || true
-          xcrun simctl boot "$DEVICE_UDID" || true
+          for i in $(seq 1 20); do
+            xcrun simctl list devices | grep "$DEVICE_UDID" | grep -q "(Shutdown)" && break
+            sleep 1
+          done
+          xcrun simctl boot "$DEVICE_UDID"
           xcrun simctl bootstatus "$DEVICE_UDID" -b
           appium --relaxed-security --log-level warn > /tmp/appium-ios.log 2>&1 &
           APPIUM_PID=$!

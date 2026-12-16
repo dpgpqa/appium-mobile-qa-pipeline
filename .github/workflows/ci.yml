@@ -116,7 +116,7 @@ jobs:
           echo "Booting iOS Simulator: $DEVICE_NAME ($DEVICE_UDID)"
           xcrun simctl boot "$DEVICE_UDID" || true
           xcrun simctl bootstatus "$DEVICE_UDID" -b
-          IOS_DEVICE_NAME="$DEVICE_NAME" npm run test:ios
+          IOS_DEVICE_NAME="$DEVICE_NAME" IOS_UDID="$DEVICE_UDID" npm run test:ios
       - uses: actions/upload-artifact@v4
         if: always()
         with:

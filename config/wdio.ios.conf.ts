@@ -36,6 +36,7 @@ export const config: WebdriverIO.Config = {
       'appium:newCommandTimeout': 240,
       'appium:wdaLaunchTimeout': 300_000,
       'appium:wdaConnectionTimeout': 300_000,
+      'appium:maxTypingFrequency': 15,
       'appium:noReset': false,
     },
   ],

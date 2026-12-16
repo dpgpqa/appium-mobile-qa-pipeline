@@ -12,10 +12,10 @@ export interface GeneratedUser {
  * to prevent state collisions across parallel or repeated executions.
  */
 export function createRandomUser(prefix = 'qa.e2e'): GeneratedUser {
-  const suffix = crypto.randomBytes(4).toString('hex');
+  const suffix = crypto.randomBytes(3).toString('hex');
   const candidate = {
     email: `${prefix}.${suffix}@example.com`,
-    password: `MobilePass${suffix}9`,
+    password: `QaPass${suffix}9`,
   };
   const validated = MobileUserSchema.parse(candidate);
   return {

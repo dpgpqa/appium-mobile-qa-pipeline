@@ -15,6 +15,8 @@ export class LoginScreen extends BaseScreen {
     const tab = await $(byAccessibilityId('button-sign-up-container'));
     await tab.waitForDisplayed({ timeout: 10_000 });
     await tab.click();
+    const repeatPassword = await $(byAccessibilityId('input-repeat-password'));
+    await repeatPassword.waitForDisplayed({ timeout: 10_000 });
   }
 
   async login(email: string, password: string): Promise<void> {

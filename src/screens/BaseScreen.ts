@@ -24,6 +24,7 @@ export abstract class BaseScreen {
   protected async typeById(id: string, value: string, timeout = DEFAULT_TIMEOUT): Promise<void> {
     const el = await $(byAccessibilityId(id));
     await el.waitForDisplayed({ timeout });
+    await el.click();
     await el.setValue(value);
   }
 

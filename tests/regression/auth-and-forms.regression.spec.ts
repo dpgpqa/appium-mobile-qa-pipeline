@@ -33,7 +33,9 @@ describe('@regression Auth Validation & Native Forms (Android & iOS)', () => {
   });
 
   it('triggers and dismisses the native Active button alert', async () => {
-    await tabBar.open('Forms');
+    if (!(await formsScreen.isDisplayed())) {
+      await tabBar.open('Forms');
+    }
     await formsScreen.tapActiveButton();
     await formsScreen.dismissAlert(forms.activeAlertText);
   });

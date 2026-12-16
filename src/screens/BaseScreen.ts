@@ -58,9 +58,20 @@ export abstract class BaseScreen {
 
   async hideKeyboardIfOpen(): Promise<void> {
     try {
-      if (await driver.isKeyboardShown()) {
-        await driver.hideKeyboard();
+      if (!(await driver.isKeyboardShown())) return;
+      if (getPlatform() === 'ios') {
+        const returnKey = await $(byAccessibilityId('Return'));
+        if (await returnKey.isDisplayed()) {
+          await returnKey.click();
+          return;
+        }
+        const doneKey = await $(byAccessibilityId('Done'));
+        if (await doneKey.isDisplayed()) {
+          await doneKey.click();
+          return;
+        }
       }
+      await driver.hideKeyboard();
     } catch {
       // Safe no-op when keyboard is already hidden or managed by OS
     }

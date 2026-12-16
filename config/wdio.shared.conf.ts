@@ -33,6 +33,19 @@ export const sharedConfig: Omit<Options.Testrunner, 'capabilities'> = {
       },
     ],
   ],
+  before: async () => {
+    if (typeof driver !== 'undefined' && !driver.isIOS) {
+      try {
+        const closeAnr = await $('android=new UiSelector().text("Close app")');
+        if (await closeAnr.isDisplayed()) {
+          await closeAnr.click();
+          await driver.activateApp('com.wdiodemoapp');
+        }
+      } catch {
+        // No system ANR dialog present
+      }
+    }
+  },
   afterTest: async (_test, _context, { passed }) => {
     if (!passed && typeof driver !== 'undefined') {
       try {

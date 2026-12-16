@@ -1,5 +1,5 @@
 import { BaseScreen } from './BaseScreen.ts';
-import { byAccessibilityId } from '../utils/platform.ts';
+import { byAccessibilityId, byText, getPlatform } from '../utils/platform.ts';
 
 export class LoginScreen extends BaseScreen {
   protected readonly screenId = 'Login-screen';
@@ -22,6 +22,12 @@ export class LoginScreen extends BaseScreen {
     await this.typeById('input-email', email);
     await this.typeById('input-password', password);
     await this.hideKeyboardIfOpen();
+    if (getPlatform() === 'ios') {
+      const formTitle = await $(byText('Login / Sign up Form'));
+      if (await formTitle.isDisplayed()) {
+        await formTitle.click();
+      }
+    }
     await this.tapById('button-LOGIN');
   }
 

@@ -25,6 +25,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run guardrails
       - name: Run Unit & API Contract Tests
         run: |
           mkdir -p reports

@@ -35,13 +35,23 @@ export class LoginScreen extends BaseScreen {
     await this.tapById('button-LOGIN');
   }
 
-  async signUp(email: string, password: string): Promise<void> {
+  async signUp(email: string, password: string, repeatPassword = password): Promise<void> {
     await this.waitForScreen();
     await this.switchToSignUpTab();
     await this.typeById('input-email', email);
     await this.typeById('input-password', password);
-    await this.typeById('input-repeat-password', password);
+    await this.typeById('input-repeat-password', repeatPassword);
     await this.hideKeyboardIfOpen();
+    if (getPlatform() === 'ios') {
+      const formTitle = await $(byText('Login / Sign up Form'));
+      if (await formTitle.isDisplayed()) {
+        await formTitle.click();
+      }
+      const signUpBtn = await $(byAccessibilityId('button-SIGN UP'));
+      await signUpBtn.waitForExist({ timeout: 15_000 });
+      await signUpBtn.click();
+      return;
+    }
     await this.tapById('button-SIGN UP');
   }
 }

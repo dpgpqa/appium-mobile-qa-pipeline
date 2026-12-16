@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { createDynamicFormText, createRandomUser } from '../../src/utils/dataFactory.ts';
 import { byAccessibilityId, byText } from '../../src/utils/platform.ts';
 import { getFormsData, getUsersData } from '../../src/utils/testData.ts';
+import { runGuardrailAudit } from '../../scripts/check-guardrails.mjs';
 
 describe('@unit Mobile Framework Primitives & Data Schemas', () => {
   it('formats cross-platform accessibility IDs with tilde prefix', () => {
@@ -31,5 +33,20 @@ describe('@unit Mobile Framework Primitives & Data Schemas', () => {
     const forms = getFormsData();
     expect(forms.sampleText.length).toBeGreaterThan(0);
     expect(forms.switchOnLabel).toContain('OFF');
+  });
+
+  it('generates unique Zod-valid random users and form payloads', () => {
+    const u1 = createRandomUser();
+    const u2 = createRandomUser();
+    expect(u1.email).not.toBe(u2.email);
+    expect(u1.password.length).toBeGreaterThanOrEqual(8);
+    expect(u1.mismatchedPassword).not.toBe(u1.password);
+    expect(createDynamicFormText('QA')).toMatch(/^QA [a-f0-9]{6}$/);
+  });
+
+  it('enforces all automated QA guardrails with zero violations', () => {
+    const audit = runGuardrailAudit();
+    expect(audit.scannedFiles).toBeGreaterThanOrEqual(10);
+    expect(audit.violations).toEqual([]);
   });
 });

@@ -16,10 +16,15 @@ function slugify(value: string): string {
 export const sharedConfig: Omit<Options.Testrunner, 'capabilities'> = {
   runner: 'local',
   tsConfigPath: './tsconfig.json',
-  specs: ['../tests/smoke/**/*.spec.ts', '../tests/regression/**/*.spec.ts'],
+  specs: [
+    '../tests/smoke/**/*.spec.ts',
+    '../tests/regression/**/*.spec.ts',
+    '../tests/e2e/**/*.spec.ts',
+  ],
   suites: {
     smoke: ['../tests/smoke/**/*.spec.ts'],
     regression: ['../tests/regression/**/*.spec.ts'],
+    e2e: ['../tests/e2e/**/*.spec.ts'],
   },
   maxInstances: 1,
   logLevel: process.env.CI ? 'warn' : 'info',

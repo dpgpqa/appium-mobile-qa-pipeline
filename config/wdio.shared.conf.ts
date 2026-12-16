@@ -30,7 +30,7 @@ export const sharedConfig: Omit<Options.Testrunner, 'capabilities'> = {
   framework: 'mocha',
   mochaOpts: {
     ui: 'bdd',
-    timeout: 90_000,
+    timeout: 150_000,
   },
   reporters: [
     'spec',

@@ -183,7 +183,7 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
       - run: touch merged-reports/.nojekyll
       - uses: actions/configure-pages@v4
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: merged-reports
       - id: deployment

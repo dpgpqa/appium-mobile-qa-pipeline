@@ -15,12 +15,12 @@ export function createRandomUser(prefix = 'qa.e2e'): GeneratedUser {
   const suffix = crypto.randomBytes(4).toString('hex');
   const candidate = {
     email: `${prefix}.${suffix}@example.com`,
-    password: `Mobile#${suffix}9`,
+    password: `MobilePass${suffix}9`,
   };
   const validated = MobileUserSchema.parse(candidate);
   return {
     ...validated,
-    mismatchedPassword: `Wrong#${suffix}0`,
+    mismatchedPassword: `WrongPass${suffix}0`,
   };
 }
 

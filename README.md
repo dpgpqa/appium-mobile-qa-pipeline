@@ -19,22 +19,23 @@ The template ships **pre-wired against the open-source [WebdriverIO Native Demo 
 
 1. [Philosophy](#philosophy)
 2. [What You Get](#what-you-get)
-3. [Quick Start](#quick-start)
-4. [Project Layout](#project-layout)
-5. [The Screen Object Model](#the-screen-object-model)
-6. [Test Data & Validation (Zod)](#test-data--validation-zod)
-7. [Tagging Strategy](#tagging-strategy)
-8. [CLI Reference](#cli-reference)
-9. [Best Practices & Guardrails](#best-practices--guardrails)
-10. [Branch Protection & Merge Workflow](#branch-protection--merge-workflow)
-11. [Security](#security)
-12. [CI / CD & Live Video Reports](#ci--cd--live-video-reports)
-13. [Environment Variables](#environment-variables)
-14. [Scripts](#scripts)
-15. [Pre-commit Hooks](#pre-commit-hooks)
-16. [Adapting to Your App](#adapting-to-your-app)
-17. [Using with AI (CLAUDE.md, Agents, Skills & MCP)](#using-with-ai-claudemd-agents-skills--mcp)
-18. [License](#license)
+3. [Test Plan](#test-plan)
+4. [Quick Start](#quick-start)
+5. [Project Layout](#project-layout)
+6. [The Screen Object Model](#the-screen-object-model)
+7. [Test Data & Validation (Zod)](#test-data--validation-zod)
+8. [Tagging Strategy](#tagging-strategy)
+9. [CLI Reference](#cli-reference)
+10. [Best Practices & Guardrails](#best-practices--guardrails)
+11. [Branch Protection & Merge Workflow](#branch-protection--merge-workflow)
+12. [Security](#security)
+13. [CI / CD & Live Video Reports](#ci--cd--live-video-reports)
+14. [Environment Variables](#environment-variables)
+15. [Scripts](#scripts)
+16. [Pre-commit Hooks](#pre-commit-hooks)
+17. [Adapting to Your App](#adapting-to-your-app)
+18. [Using with AI (CLAUDE.md, Agents, Skills & MCP)](#using-with-ai-claudemd-agents-skills--mcp)
+19. [License](#license)
 
 ---
 
@@ -50,16 +51,53 @@ The template ships **pre-wired against the open-source [WebdriverIO Native Demo 
 
 ## What You Get
 
-| Layer               | Implementation                                                                    | Runs In                                         |
-| :------------------ | :-------------------------------------------------------------------------------- | :---------------------------------------------- |
-| **Android E2E**     | Appium + UiAutomator2 + WebdriverIO 9 (Smoke & Regression)                        | Local / `ubuntu-latest` Emulator (API 34 + KVM) |
-| **iOS E2E**         | Appium + XCUITest + WebdriverIO 9 (Smoke & Regression)                            | macOS / `macos-15` Simulator (Xcode 16)         |
-| **API Contracts**   | Vitest + native `fetch` + **Zod** schema validation                               | Local / `ubuntu-latest` (<2s)                   |
-| **Unit Tests**      | Vitest tests for platform locator builders & Zod schemas                          | Local / `ubuntu-latest` (<1s)                   |
-| **Video Evidence**  | Automatic H.264 `.mp4` per test (`startRecordingScreen` / `stopRecordingScreen`)  | Android + iOS CI -> GitHub Pages                |
-| **Cloud Farm**      | Ready-to-use `config/wdio.browserstack.conf.ts`                                   | BrowserStack App Automate                       |
-| **Code Quality**    | TypeScript `strict`, ESLint flat config, Prettier, Husky, lint-staged, Dependabot | Pre-commit + CI                                 |
-| **AI QA Workflows** | `CLAUDE.md`, `agents/`, `skills/`, `commands/`, `.mcp.json`                       | Claude Code / Antigravity / MCP clients         |
+| Layer                 | Implementation                                                                    | Runs In                                         |
+| :-------------------- | :-------------------------------------------------------------------------------- | :---------------------------------------------- |
+| **Android E2E**       | Appium + UiAutomator2 + WebdriverIO 9 (Smoke, Regression & E2E)                   | Local / `ubuntu-latest` Emulator (API 34 + KVM) |
+| **iOS E2E**           | Appium + XCUITest + WebdriverIO 9 (Smoke, Regression & E2E)                       | macOS / `macos-15` Simulator (Xcode 16)         |
+| **API Contracts**     | Vitest + native `fetch` + **Zod** schema validation                               | Local / `ubuntu-latest` (<2s)                   |
+| **Unit & Guardrails** | Vitest tests for locators, Zod schemas, Data Factory & static guardrails          | Local / `ubuntu-latest` (<1s)                   |
+| **Video Evidence**    | Automatic H.264 `.mp4` per test (`startRecordingScreen` / `stopRecordingScreen`)  | Android + iOS CI -> GitHub Pages                |
+| **Cloud Farm**        | Ready-to-use `config/wdio.browserstack.conf.ts`                                   | BrowserStack App Automate                       |
+| **Code Quality**      | TypeScript `strict`, ESLint flat config, Prettier, Husky, lint-staged, Dependabot | Pre-commit + CI                                 |
+| **AI QA Workflows**   | `CLAUDE.md`, `agents/`, `skills/`, `commands/`, `.mcp.json`                       | Claude Code / Antigravity / MCP clients         |
+
+---
+
+## Test Plan
+
+### Scope & Target Application
+
+- **App Under Test (AUT):** [WebdriverIO Native Demo App v2.2.0](https://github.com/webdriverio/native-demo-app) (`com.wdiodemoapp` on Android API 34 Emulator, `org.wdiodemoapp` on iOS 18 Simulator).
+- **Test Pyramid (30 total automated checks per CI run):** 7 Unit/Guardrail checks + 3 API Contract checks + 10 Android E2E tests + 10 iOS E2E tests.
+
+### Test Case Matrix
+
+| ID          | Suite         | Test Case                                                | Platform      | Key Assertions                                                          | Spec File                                            |
+| :---------- | :------------ | :------------------------------------------------------- | :------------ | :---------------------------------------------------------------------- | :--------------------------------------------------- |
+| `TC-01`     | `@smoke`      | App launch & Home screen render                          | Android & iOS | `homeScreen.verifyLoaded()`, `isDisplayed() === true`                   | `tests/smoke/app.smoke.spec.ts`                      |
+| `TC-02`     | `@smoke`      | Valid user authentication                                | Android & iOS | Native alert `'You are logged in!'` + Login screen active               | `tests/smoke/app.smoke.spec.ts`                      |
+| `TC-03`     | `@regression` | Invalid email format validation                          | Android & iOS | Inline error `'Please enter a valid email address'`                     | `tests/regression/auth-and-forms.regression.spec.ts` |
+| `TC-04`     | `@regression` | Short password validation                                | Android & iOS | Inline error `'Please enter at least 8 characters'`                     | `tests/regression/auth-and-forms.regression.spec.ts` |
+| `TC-05`     | `@regression` | Forms text mirror & native switch toggle                 | Android & iOS | Echoed text matches input; switch toggles `ON` ↔ `OFF`                  | `tests/regression/auth-and-forms.regression.spec.ts` |
+| `TC-06`     | `@regression` | Native Active button alert dialog                        | Android & iOS | Alert `'This button is active'` appears and dismisses cleanly           | `tests/regression/auth-and-forms.regression.spec.ts` |
+| `TC-07`     | `@e2e`        | Dynamic Sign-Up with Zod Data Factory                    | Android & iOS | Unique credentials per run; alert `'You successfully signed up!'`       | `tests/e2e/user-journey.e2e.spec.ts`                 |
+| `TC-08`     | `@e2e`        | Sign-Up password mismatch guardrail                      | Android & iOS | Blocks registration with `'Please enter the same password'`             | `tests/e2e/user-journey.e2e.spec.ts`                 |
+| `TC-09`     | `@e2e`        | W3C Actions horizontal carousel swipe                    | Android & iOS | `Swipe-screen` loads; W3C touch swipe reveals `'GREAT COMMUNITY'`       | `tests/e2e/user-journey.e2e.spec.ts`                 |
+| `TC-10`     | `@e2e`        | Multi-screen user journey (`Forms → Drag → Home`)        | Android & iOS | Dynamic text mirrored, Active alert dismissed, `Drag` & `Home` verified | `tests/e2e/user-journey.e2e.spec.ts`                 |
+| `TC-11..13` | `@api`        | Mobile backend JSON contract checks                      | Node / CI     | HTTP `200` + Zod schema validation on `/products` & `/users`            | `tests/api/mobile-backend.api.spec.ts`               |
+| `TC-14..20` | `@unit`       | Locator builders, Zod schemas, Data Factory & Guardrails | Node / CI     | Cross-platform selectors, unique users, `guardrails.violations === []`  | `tests/unit/framework.unit.spec.ts`                  |
+
+### Entry & Exit Criteria
+
+- **Entry Criteria:** Clean `npm ci`, zero TypeScript/ESLint/Prettier/Guardrail violations (`npm run guardrails`), and valid `.apk` / `.app` binaries downloaded in CI.
+- **Exit Criteria:** 100% pass rate across Unit, API, Android E2E, and iOS E2E suites; per-test H.264 `.mp4` videos uploaded and published to the [Live GitHub Pages Dashboard](https://dpgpqa.github.io/appium-mobile-qa-pipeline/).
+
+### Risk Mitigation
+
+- **iOS 18 Strong Password AutoFill overlay:** CI disables `restrictedBool.allowPasswordAutoFill.value` across all 3 Simulator plists while the simulator is shut down before launching XCUITest.
+- **Android Emulator ANR dialogs:** Automatically dismissed via `wdio.shared.conf.ts` hooks before session start.
+- **Flaky sleeps / brittle locators:** Prevented at pre-commit and CI time by `scripts/check-guardrails.mjs`.
 
 ---
 
@@ -112,9 +150,13 @@ appium-mobile-qa-pipeline/
 │   │   ├── TabBar.ts                   # Bottom navigation with accessibilityId + text fallback
 │   │   ├── HomeScreen.ts               # Home screen verification
 │   │   ├── LoginScreen.ts              # Login & Sign up interactions
-│   │   └── FormsScreen.ts              # Text input, native switch, Active button alert
+│   │   ├── FormsScreen.ts              # Text input, native switch, Active button alert
+│   │   ├── SwipeScreen.ts              # Horizontal carousel & W3C swipe navigation
+│   │   └── DragScreen.ts               # Drag & Drop screen verification
 │   └── utils/
 │       ├── platform.ts                 # Cross-platform byAccessibilityId() & byText()
+│       ├── gestures.ts                 # W3C Actions API touch gestures (swipeLeft, swipeUp)
+│       ├── dataFactory.ts              # Zod-validated dynamic user & form data factory
 │       └── testData.ts                 # Zod-validated JSON loaders
 ├── test-data/
 │   ├── users.json                      # Valid & negative auth payloads
@@ -122,12 +164,15 @@ appium-mobile-qa-pipeline/
 ├── tests/
 │   ├── smoke/app.smoke.spec.ts         # Critical launch + login flows (Android & iOS)
 │   ├── regression/auth-and-forms.regression.spec.ts
+│   ├── e2e/user-journey.e2e.spec.ts    # Sign-Up, W3C Swipe & multi-screen E2E journeys
 │   ├── api/mobile-backend.api.spec.ts  # Zod-validated mobile backend contract checks
-│   └── unit/framework.unit.spec.ts     # Framework locator & schema unit tests
+│   └── unit/framework.unit.spec.ts     # Framework locator, schema & guardrail unit tests
 ├── agents/                             # AI agents (mobile-test-writer, screen-object-builder, mobile-triage)
 ├── skills/                             # AI skills (self-heal-mobile-locator, create-screen-object)
 ├── commands/                           # Runbooks (smoke-android, smoke-ios)
-├── scripts/build-dashboard.mjs         # Generates GitHub Pages Hub + Android/iOS video gallery
+├── scripts/
+│   ├── check-guardrails.mjs            # Enforces zero pause(), zero touchAction(), zero XPath, SOM-only tests
+│   └── build-dashboard.mjs             # Generates GitHub Pages Hub + Android/iOS video gallery
 ├── CLAUDE.md                           # Non-negotiable engineering & AI guardrails
 ├── CONTRIBUTING.md                     # Contributor workflow
 ├── SECURITY.md                         # Secret hygiene & vulnerability policy
@@ -188,6 +233,7 @@ export const MobileUserSchema = z.object({
 | `@api`        | Backend JSON contract checks                        | Every push / PR (<2s)           |
 | `@smoke`      | App launch, Home screen & core login                | Every push / PR (Android & iOS) |
 | `@regression` | Validation errors, native inputs, switches & alerts | Every push / PR (Android & iOS) |
+| `@e2e`        | Dynamic Sign-Up, W3C Swipe & multi-screen journeys  | Every push / PR (Android & iOS) |
 
 ---
 
@@ -292,6 +338,7 @@ API_BASE_URL=https://dummyjson.com
 | `npm run test:ios`        | Run full Appium suite on iOS Simulator               |
 | `npm run typecheck`       | Run TypeScript strict type-checking (`tsc --noEmit`) |
 | `npm run lint`            | Run ESLint across TS & MJS files                     |
+| `npm run guardrails`      | Run static QA guardrails across all TypeScript files |
 | `npm run format:check`    | Verify Prettier formatting                           |
 | `npm run dashboard:build` | Build HTML observability hub + video gallery         |
 
